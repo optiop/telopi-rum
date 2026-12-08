@@ -3,6 +3,7 @@
   "type": "app",
   "name": "Telopi RUM",
   "id": "optiop-telopirum-app",
+  "autoEnabled": true,
   "info": {
     "keywords": ["app", "rum", "frontend observability", "faro", "scenes"],
     "description": "Real User Monitoring for Telopi: how real visitors experience your web apps, built with Grafana Scenes",
