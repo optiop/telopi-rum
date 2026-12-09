@@ -184,6 +184,9 @@ jobs:
 
       - name: Start Grafana
         run: |
+          # docker-compose.yaml defaults to Optiop's Grafana image for local runs; e2e tests the plugin on the
+          # official images and versions resolved above, so build from grafana/<image>.
+          export GRAFANA_REPOSITORY=grafana/${{ matrix.GRAFANA_IMAGE.NAME }}
           docker compose pull
           ANONYMOUS_AUTH_ENABLED=false DEVELOPMENT=false GRAFANA_VERSION=${{ matrix.GRAFANA_IMAGE.VERSION }} GRAFANA_IMAGE=${{ matrix.GRAFANA_IMAGE.NAME }} docker compose up -d
 
