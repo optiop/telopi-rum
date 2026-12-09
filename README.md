@@ -54,7 +54,21 @@ To learn more about @grafana/scenes usage please refer to the [documentation](ht
    npm run server
    ```
 
-6. Run the E2E tests (using Playwright)
+6. Local RUM stack
+
+   `npm run server` also starts a small observability stack next to Grafana, so the app has real data to show:
+
+   | Service            | URL                    | What it does                                                                                                            |
+   | ------------------ | ---------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+   | Sample app (nginx) | http://localhost:8080  | A page instrumented with the Grafana Faro Web SDK, with buttons that create errors, slow interactions and layout shifts |
+   | Alloy              | http://localhost:12345 | Receives Faro data on port 12347 and forwards it                                                                        |
+   | Loki               | http://localhost:3100  | Faro logs, events, exceptions and Web Vitals (`{source="faro"}`)                                                        |
+   | Tempo              | http://localhost:3200  | Browser traces (`service.name = telopi-web`)                                                                            |
+   | Mimir              | http://localhost:9009  | Span metrics from Tempo and metrics of the stack itself                                                                 |
+
+   Loki, Tempo and Mimir are provisioned as data sources in Grafana. Configs live in `docker/`.
+
+7. Run the E2E tests (using Playwright)
 
    ```bash
    # Spins up a Grafana instance first that we tests against
@@ -67,7 +81,7 @@ To learn more about @grafana/scenes usage please refer to the [documentation](ht
    npm run e2e
    ```
 
-7. Run the linter
+8. Run the linter
 
    ```bash
    npm run lint

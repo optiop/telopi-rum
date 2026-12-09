@@ -5,8 +5,8 @@ apps:
     org_id: 1
     org_name: 'optiop'
     disabled: false
+    # Data sources from the local stack in docker-compose.yaml; change them on the plugin's configuration page.
     jsonData:
-      apiUrl: http://default-url.com
-      isApiKeySet: true
-    secureJsonData:
-      apiKey: secret-key
+      dataSources:
+        logs: loki
+        metrics: mimir

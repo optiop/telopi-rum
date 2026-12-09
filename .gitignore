@@ -46,3 +46,6 @@ ci/
 .idea
 
 .eslintcache
+
+# Written by docker compose from the grafana-datasources config in docker-compose.yaml
+provisioning/datasources/rum-stack.yaml

@@ -1,19 +1,18 @@
 import { test, expect } from './fixtures';
+import { testIds } from '../src/components/testIds';
 
-test('should be possible to save app configuration', async ({ appConfigPage, page }) => {
-  const saveButton = page.getByRole('button', { name: /Save API settings/i });
+test('should be possible to save the plugin settings', async ({ appConfigPage, page }) => {
+  const target = page.getByTestId(testIds.appConfig.slaInput('p90', 'lcp', 'target'));
+  await target.fill('2.8');
 
-  // reset the configured secret
-  await page.getByRole('button', { name: /reset/i }).click();
-
-  // enter some valid values
-  await page.getByRole('textbox', { name: 'API Key' }).fill('secret-api-key');
-  await page.getByRole('textbox', { name: 'API Url' }).clear();
-  await page.getByRole('textbox', { name: 'API Url' }).fill('http://www.my-awsome-grafana-app.com/api');
-
-  // listen for the server response on the saved form
   const saveResponse = appConfigPage.waitForSettingsResponse();
-
-  await saveButton.click();
+  await page.getByRole('button', { name: /Save settings/i }).click();
   await expect(saveResponse).toBeOK();
+});
+
+test('should not save a threshold below its target', async ({ appConfigPage, page }) => {
+  await page.getByTestId(testIds.appConfig.slaInput('p90', 'inp', 'threshold')).fill('100');
+
+  await expect(page.getByText('p90 INP: the threshold must be higher than the target.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Save settings/i })).toBeDisabled();
 });
