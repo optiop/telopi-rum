@@ -209,7 +209,7 @@ function traffic(refs: PanelRefs): SceneFlexLayout {
       loki(
         [
           {
-            expr: `max(quantile_over_time($${PERCENTILE_VARIABLE}, ${webVital('lcp')} | unwrap lcp [$__auto]))`,
+            expr: `quantile_over_time($${PERCENTILE_VARIABLE}, ${webVital('lcp')} | unwrap lcp [$__auto]) by ()`,
             legendFormat: 'LCP',
           },
         ],
@@ -243,7 +243,7 @@ function tables(refs: PanelRefs): SceneFlexLayout {
           [
             { expr: `sum by (page) (count_over_time(${navigations}${PAGE_PATH} ${range}))` },
             {
-              expr: `max by (page) (quantile_over_time($${PERCENTILE_VARIABLE}, ${webVital('lcp')}${PAGE_PATH} | unwrap lcp ${range}))`,
+              expr: `quantile_over_time($${PERCENTILE_VARIABLE}, ${webVital('lcp')}${PAGE_PATH} | unwrap lcp ${range}) by (page)`,
             },
             { expr: `sum by (page) (count_over_time(${exceptions}${PAGE_PATH} ${range}))` },
           ],
