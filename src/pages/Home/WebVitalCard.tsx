@@ -44,7 +44,9 @@ export class WebVitalCard extends SceneObjectBase<WebVitalCardState> {
             refId: 'A',
             datasource: logsDataSource(),
             queryType: 'instant',
-            expr: `max(quantile_over_time(\${${PERCENTILE_VARIABLE}}, ${webVital(vital.key)} | unwrap ${vital.key} [$__range]))`,
+            // Every Faro line is its own series after `logfmt`, so group with `by ()` to take the
+            // percentile across all page views rather than per line.
+            expr: `quantile_over_time(\${${PERCENTILE_VARIABLE}}, ${webVital(vital.key)} | unwrap ${vital.key} [$__range]) by ()`,
           },
         ],
       }),
