@@ -2,7 +2,9 @@ import {
   CustomVariable,
   EmbeddedScene,
   PanelBuilders,
+  QueryVariable,
   SceneControlsSpacer,
+  SceneDataTransformer,
   SceneFlexItem,
   SceneFlexLayout,
   SceneQueryRunner,
@@ -10,91 +12,409 @@ import {
   SceneTimePicker,
   SceneTimeRange,
   SceneVariableSet,
+  TextBoxVariable,
   VariableValueSelectors,
+  VizPanel,
+  sceneGraph,
 } from '@grafana/scenes';
-import { DATASOURCE_REF } from '../../constants';
-import { CustomSceneObject } from './CustomSceneObject';
+import {
+  BigValueColorMode,
+  BigValueGraphMode,
+  DataSourceRef,
+  GraphGradientMode,
+  GraphThresholdsStyleMode,
+  TableCellDisplayMode,
+  ThresholdsMode,
+} from '@grafana/schema';
+import { logsDataSource, metricsDataSource } from '../../dataSources';
+import { PAGE_PATH, clientSpans, exceptions, navigations, sessions, webVital } from './queries';
+import { SectionHeading } from './SectionHeading';
+import { ShareBars } from './ShareBars';
+import { Percentile, VITALS, getSla } from '../../sla';
+import { PERCENTILE_VARIABLE, WebVitalCard } from './WebVitalCard';
 
-export function homeScene(templatised = true, seriesToShow = '__server_names') {
-  const timeRange = new SceneTimeRange({
-    from: 'now-6h',
-    to: 'now',
+interface Query {
+  expr: string;
+  legendFormat?: string;
+}
+
+function loki(queries: Query[], instant: boolean): SceneQueryRunner {
+  return new SceneQueryRunner({
+    datasource: logsDataSource(),
+    queries: queries.map((q, i) => ({
+      refId: String.fromCharCode(65 + i),
+      datasource: logsDataSource(),
+      queryType: instant ? 'instant' : 'range',
+      ...q,
+    })),
   });
+}
 
-  // Variable definition, using Grafana built-in TestData datasource
-  const customVariable = new CustomVariable({
-    name: 'seriesToShow',
-    label: 'Series to show',
-    value: '__server_names',
-    query: 'Server Names : __server_names, House locations : __house_locations',
+function metrics(expr: string): SceneQueryRunner {
+  const datasource: DataSourceRef = metricsDataSource();
+  return new SceneQueryRunner({
+    datasource,
+    queries: [{ refId: 'A', datasource, expr, instant: true, range: false }],
   });
+}
 
-  // Query runner definition, using Grafana built-in TestData datasource
-  const queryRunner = new SceneQueryRunner({
-    datasource: DATASOURCE_REF,
-    queries: [
-      {
-        refId: 'A',
-        datasource: DATASOURCE_REF,
-        scenarioId: 'random_walk',
-        seriesCount: 5,
-        // Query is using variable value
-        alias: templatised ? '${seriesToShow}' : seriesToShow,
-        min: 30,
-        max: 60,
-      },
-    ],
-    maxDataPoints: 100,
-  });
+const neutral = { mode: ThresholdsMode.Absolute, steps: [{ value: -Infinity, color: 'text' }] };
 
-  // Custom object definition
-  const customObject = new CustomSceneObject({
-    counter: 5,
-  });
+function stat(title: string, $data: SceneQueryRunner, unit = 'short', thresholds = neutral): VizPanel {
+  return PanelBuilders.stat()
+    .setTitle(title)
+    .setData($data)
+    .setUnit(unit)
+    .setNoValue('0')
+    .setThresholds(thresholds)
+    .setOption('graphMode', BigValueGraphMode.None)
+    .setOption('colorMode', BigValueColorMode.Value)
+    .setOption('reduceOptions', { calcs: ['lastNotNull'], values: false, fields: '' })
+    .build();
+}
 
-  // Query runner activation handler that will update query runner state when custom object state changes
-  queryRunner.addActivationHandler(() => {
-    const sub = customObject.subscribeToState((newState) => {
-      queryRunner.setState({
-        queries: [
+// A share of sessions or requests: green, then orange from 5% and red from 10%.
+const failureShare = {
+  mode: ThresholdsMode.Absolute,
+  steps: [
+    { value: -Infinity, color: 'green' },
+    { value: 5, color: 'orange' },
+    { value: 10, color: 'red' },
+  ],
+};
+
+function kpis(): SceneFlexLayout {
+  const range = '[$__range]';
+  const sessionCount = `count(sum by (session_id) (count_over_time(${sessions} ${range})))`;
+  const panels = [
+    stat('Page loads', loki([{ expr: `sum(count_over_time(${navigations} ${range}))` }], true)),
+    stat('Sessions', loki([{ expr: sessionCount }], true)),
+    stat('JavaScript errors', loki([{ expr: `sum(count_over_time(${exceptions} ${range}))` }], true), 'short', {
+      mode: ThresholdsMode.Absolute,
+      steps: [
+        { value: -Infinity, color: 'text' },
+        { value: 1, color: 'red' },
+      ],
+    }),
+    stat(
+      'Error sessions',
+      loki(
+        [
           {
-            ...queryRunner.state.queries[0],
-            seriesCount: newState.counter,
+            expr: `100 * count(sum by (session_id) (count_over_time(${exceptions} ${range}))) / ${sessionCount}`,
           },
         ],
-      });
-      queryRunner.runQueries();
-    });
+        true
+      ),
+      'percent',
+      failureShare
+    ),
+    stat(
+      'Avg. page load',
+      loki([{ expr: `avg(avg_over_time(${navigations} | unwrap event_data_pageLoadTime ${range}))` }], true),
+      'ms'
+    ),
+    stat(
+      'Failed requests',
+      metrics(
+        `100 * sum(increase(${clientSpans(', status_code="STATUS_CODE_ERROR"')}[$__range])) / sum(increase(${clientSpans()}[$__range]))`
+      ),
+      'percent',
+      failureShare
+    ),
+  ];
 
-    return () => {
-      sub.unsubscribe();
-    };
+  return new SceneFlexLayout({
+    direction: 'row',
+    height: 110,
+    children: panels.map((body) => new SceneFlexItem({ body })),
   });
+}
 
-  return new EmbeddedScene({
-    $timeRange: timeRange,
-    $variables: new SceneVariableSet({ variables: templatised ? [customVariable] : [] }),
-    $data: queryRunner,
+function webVitals(): SceneFlexLayout {
+  return new SceneFlexLayout({
+    direction: 'row',
+    height: 140,
+    children: VITALS.map((vital) => new SceneFlexItem({ minWidth: 0, body: new WebVitalCard({ vital }) })),
+  });
+}
+
+interface PanelRefs {
+  lcpChart?: VizPanel;
+  slowestPages?: VizPanel;
+}
+
+/** LCP colours for the selected experience: green up to the SLA target, orange up to the threshold, red past it. */
+function lcpThresholds(percentile: Percentile) {
+  const sla = getSla(percentile, 'lcp');
+  return {
+    mode: ThresholdsMode.Absolute,
+    steps: [
+      { value: -Infinity, color: 'green' },
+      { value: sla.target, color: 'orange' },
+      { value: sla.threshold, color: 'red' },
+    ],
+  };
+}
+
+/** Points the LCP chart's SLA lines and the table's LCP colours at the selected percentile's SLA. */
+function applyLcpSla(refs: PanelRefs, percentile: Percentile) {
+  const thresholds = lcpThresholds(percentile);
+  if (refs.lcpChart) {
+    const fc = refs.lcpChart.state.fieldConfig;
+    refs.lcpChart.setState({ fieldConfig: { ...fc, defaults: { ...fc.defaults, thresholds } } });
+  }
+  if (refs.slowestPages) {
+    const fc = refs.slowestPages.state.fieldConfig;
+    const overrides = fc.overrides.map((o) =>
+      o.matcher.options === 'LCP'
+        ? {
+            ...o,
+            properties: o.properties.map((prop) => (prop.id === 'thresholds' ? { ...prop, value: thresholds } : prop)),
+          }
+        : o
+    );
+    refs.slowestPages.setState({ fieldConfig: { ...fc, overrides } });
+  }
+}
+
+function traffic(refs: PanelRefs): SceneFlexLayout {
+  const loadsAndErrors = PanelBuilders.timeseries()
+    .setTitle('Page loads & JavaScript errors')
+    .setData(
+      loki(
+        [
+          { expr: `sum(count_over_time(${navigations} [$__auto]))`, legendFormat: 'Page loads' },
+          { expr: `sum(count_over_time(${exceptions} [$__auto]))`, legendFormat: 'JS errors' },
+        ],
+        false
+      )
+    )
+    .setCustomFieldConfig('fillOpacity', 25)
+    .setCustomFieldConfig('gradientMode', GraphGradientMode.Opacity)
+    .setCustomFieldConfig('showPoints', 'always' as never)
+    .setDecimals(0)
+    .setOverrides((b) =>
+      b
+        .matchFieldsByQuery('A')
+        .overrideColor({ mode: 'fixed', fixedColor: 'blue' })
+        .matchFieldsByQuery('B')
+        .overrideColor({ mode: 'fixed', fixedColor: 'red' })
+    )
+    .build();
+
+  const lcp = PanelBuilders.timeseries()
+    .setTitle('LCP ${percentile:text} over time')
+    .setData(
+      loki(
+        [
+          {
+            expr: `max(quantile_over_time($${PERCENTILE_VARIABLE}, ${webVital('lcp')} | unwrap lcp [$__auto]))`,
+            legendFormat: 'LCP',
+          },
+        ],
+        false
+      )
+    )
+    .setUnit('ms')
+    .setColor({ mode: 'fixed', fixedColor: 'green' })
+    .setCustomFieldConfig('fillOpacity', 25)
+    .setCustomFieldConfig('gradientMode', GraphGradientMode.Opacity)
+    .setCustomFieldConfig('showPoints', 'always' as never)
+    // The SLA lines follow the experience percentile; see applyLcpSla().
+    .setCustomFieldConfig('thresholdsStyle', { mode: GraphThresholdsStyleMode.Dashed })
+    .build();
+  refs.lcpChart = lcp;
+
+  return new SceneFlexLayout({
+    direction: 'row',
+    height: 320,
+    children: [new SceneFlexItem({ width: '66%', body: loadsAndErrors }), new SceneFlexItem({ body: lcp })],
+  });
+}
+
+function tables(refs: PanelRefs): SceneFlexLayout {
+  const range = '[$__range]';
+  const slowestPages = PanelBuilders.table()
+    .setTitle('Slowest pages')
+    .setData(
+      new SceneDataTransformer({
+        $data: loki(
+          [
+            { expr: `sum by (page) (count_over_time(${navigations}${PAGE_PATH} ${range}))` },
+            {
+              expr: `max by (page) (quantile_over_time($${PERCENTILE_VARIABLE}, ${webVital('lcp')}${PAGE_PATH} | unwrap lcp ${range}))`,
+            },
+            { expr: `sum by (page) (count_over_time(${exceptions}${PAGE_PATH} ${range}))` },
+          ],
+          true
+        ),
+        transformations: [
+          { id: 'merge', options: {} },
+          {
+            id: 'organize',
+            options: {
+              excludeByName: { Time: true },
+              indexByName: { page: 0, 'Value #A': 1, 'Value #B': 2, 'Value #C': 3 },
+              renameByName: { page: 'Page', 'Value #A': 'Loads', 'Value #B': 'LCP', 'Value #C': 'Errors' },
+            },
+          },
+          { id: 'sortBy', options: { sort: [{ field: 'LCP', desc: true }] } },
+        ],
+      })
+    )
+    .setNoValue('0')
+    .setOverrides((b) =>
+      b
+        .matchFieldsWithName('LCP')
+        .overrideUnit('ms')
+        .overrideDecimals(0)
+        .overrideThresholds(lcpThresholds('p90'))
+        .overrideCustomFieldConfig('cellOptions', { type: TableCellDisplayMode.ColorText })
+        .overrideCustomFieldConfig('width', 100)
+        .matchFieldsWithName('Loads')
+        .overrideDecimals(0)
+        .overrideCustomFieldConfig('width', 80)
+        .matchFieldsWithName('Errors')
+        .overrideDecimals(0)
+        .overrideCustomFieldConfig('width', 80)
+    )
+    .build();
+  refs.slowestPages = slowestPages;
+
+  const errorMessage = ' | label_format message=`{{ .value }}`';
+  const topErrors = PanelBuilders.table()
+    .setTitle('Top JavaScript errors')
+    .setData(
+      new SceneDataTransformer({
+        $data: loki(
+          [
+            { expr: `topk(10, sum by (message) (count_over_time(${exceptions}${errorMessage} ${range})))` },
+            {
+              expr: `count by (message) (sum by (message, session_id) (count_over_time(${exceptions}${errorMessage} ${range})))`,
+            },
+          ],
+          true
+        ),
+        transformations: [
+          { id: 'merge', options: {} },
+          {
+            id: 'organize',
+            options: {
+              excludeByName: { Time: true },
+              indexByName: { message: 0, 'Value #A': 1, 'Value #B': 2 },
+              renameByName: { message: 'Error', 'Value #A': 'Count', 'Value #B': 'Sessions' },
+            },
+          },
+          { id: 'sortBy', options: { sort: [{ field: 'Count', desc: true }] } },
+        ],
+      })
+    )
+    .setDecimals(0)
+    .setOverrides((b) =>
+      b
+        .matchFieldsWithName('Count')
+        .overrideCustomFieldConfig('width', 80)
+        .matchFieldsWithName('Sessions')
+        .overrideCustomFieldConfig('width', 90)
+    )
+    .build();
+
+  return new SceneFlexLayout({
+    direction: 'row',
+    height: 300,
+    children: [new SceneFlexItem({ body: slowestPages }), new SceneFlexItem({ body: topErrors })],
+  });
+}
+
+/** Share of page loads per value of a Faro field, for example per browser. */
+function share(title: string, extract: string, by: string, color: string): ShareBars {
+  return new ShareBars({
+    title,
+    by,
+    color,
+    $data: loki([{ expr: `sum by (${by}) (count_over_time(${navigations}${extract} [$__range]))` }], true),
+  });
+}
+
+function audience(): SceneFlexLayout {
+  const device = ' | label_format device=`{{ if eq .browser_mobile "true" }}Mobile{{ else }}Desktop{{ end }}`';
+  return new SceneFlexLayout({
+    direction: 'row',
+    height: 220,
+    children: [
+      new SceneFlexItem({ body: share('Browsers', '', 'browser_name', 'blue') }),
+      new SceneFlexItem({ body: share('Devices', device, 'device', 'purple') }),
+      new SceneFlexItem({ body: share('Operating systems', '', 'browser_os', 'green') }),
+    ],
+  });
+}
+
+function variables(): SceneVariableSet {
+  return new SceneVariableSet({
+    variables: [
+      new QueryVariable({
+        name: 'app',
+        label: 'App',
+        datasource: logsDataSource(),
+        query: 'label_values({source="faro"}, app)',
+      }),
+      new QueryVariable({
+        name: 'environment',
+        label: 'Environment',
+        datasource: logsDataSource(),
+        query: 'label_values({source="faro", app=~"${app:regex}"}, environment)',
+        includeAll: true,
+        defaultToAll: true,
+        allValue: '.*',
+      }),
+      new TextBoxVariable({ name: 'page', label: 'Page', value: '' }),
+      // Which visits to judge: the typical one (p50), the slow ones (p90) or the worst (p99).
+      new CustomVariable({
+        name: PERCENTILE_VARIABLE,
+        label: 'Experience',
+        query: 'p50 : 0.5, p90 : 0.9, p99 : 0.99',
+        value: '0.9',
+        text: 'p90',
+      }),
+    ],
+  });
+}
+
+export function homeScene(): EmbeddedScene {
+  const refs: PanelRefs = {};
+  const scene = new EmbeddedScene({
+    $timeRange: new SceneTimeRange({ from: 'now-1h', to: 'now' }),
+    $variables: variables(),
     body: new SceneFlexLayout({
+      direction: 'column',
       children: [
-        new SceneFlexItem({
-          minHeight: 300,
-          body: PanelBuilders.timeseries()
-            // Title is using variable value
-            .setTitle(templatised ? '${seriesToShow}' : seriesToShow)
-            .build(),
-        }),
+        kpis(),
+        new SceneFlexItem({ height: 24, body: new SectionHeading({ title: 'Core Web Vitals · ${percentile:text}' }) }),
+        webVitals(),
+        traffic(refs),
+        tables(refs),
+        audience(),
       ],
     }),
     controls: [
       new VariableValueSelectors({}),
       new SceneControlsSpacer(),
-      customObject,
       new SceneTimePicker({ isOnCanvas: true }),
-      new SceneRefreshPicker({
-        intervals: ['5s', '1m', '1h'],
-        isOnCanvas: true,
-      }),
+      new SceneRefreshPicker({ intervals: ['30s', '1m', '5m'], isOnCanvas: true }),
     ],
   });
+
+  scene.addActivationHandler(() => {
+    const percentile = sceneGraph.lookupVariable(PERCENTILE_VARIABLE, scene);
+    const apply = () => {
+      const text = sceneGraph.interpolate(scene, `\${${PERCENTILE_VARIABLE}:text}`);
+      applyLcpSla(refs, text === 'p50' || text === 'p99' ? text : 'p90');
+    };
+    apply();
+    const sub = percentile?.subscribeToState(apply);
+    return () => sub?.unsubscribe();
+  });
+
+  return scene;
 }
