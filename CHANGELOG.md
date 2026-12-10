@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.1.0 (2026-12-10)
+
+- Tabs: Overview (the dashboard so far), Performance, Errors and Sessions
+  (coming soon), and Geography. Switching tabs keeps the time range and the
+  filters.
+- Geography: page loads by country on a world map; a Countries table with page
+  loads, sessions, LCP at the selected experience and JavaScript errors; and
+  the share of regions, time zones and browser languages. The country comes
+  from the browser's time zone, not an IP address: the Faro setup sends it as
+  the session attribute `timezone`, and Alloy maps it to the structured
+  metadata `country` (`docker/alloy/timezone-country.tmpl`). Visitors without
+  it count as "Unknown".
+- The headline numbers sit on colour gradients: page loads blue, sessions
+  purple, the rest by their thresholds. Average page load now has thresholds
+  (orange from 2.5 s, red from 4 s).
+- The Page filter's corners join its label like the other filters.
+- LCP in the Slowest pages and Countries tables shows two decimals instead of
+  whole seconds.
+
 ## 1.0.0 (2026-12-09)
 
 First full version: a Real User Monitoring dashboard on Faro data.
