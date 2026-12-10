@@ -12,7 +12,6 @@ import {
   SceneTimePicker,
   SceneTimeRange,
   SceneVariableSet,
-  TextBoxVariable,
   VariableValueSelectors,
   VizPanel,
   sceneGraph,
@@ -28,6 +27,7 @@ import {
 } from '@grafana/schema';
 import { logsDataSource, metricsDataSource } from '../../dataSources';
 import { PAGE_PATH, clientSpans, exceptions, navigations, sessions, webVital } from './queries';
+import { PageFilterVariable } from './PageFilterVariable';
 import { SectionHeading } from './SectionHeading';
 import { ShareBars } from './ShareBars';
 import { Percentile, VITALS, getSla } from '../../sla';
@@ -38,7 +38,7 @@ interface Query {
   legendFormat?: string;
 }
 
-function loki(queries: Query[], instant: boolean): SceneQueryRunner {
+export function loki(queries: Query[], instant: boolean): SceneQueryRunner {
   return new SceneQueryRunner({
     datasource: logsDataSource(),
     queries: queries.map((q, i) => ({
@@ -58,9 +58,13 @@ function metrics(expr: string): SceneQueryRunner {
   });
 }
 
-const neutral = { mode: ThresholdsMode.Absolute, steps: [{ value: -Infinity, color: 'text' }] };
+// One colour whatever the value: for counts that are neither good nor bad.
+function fixed(color: string) {
+  return { mode: ThresholdsMode.Absolute, steps: [{ value: -Infinity, color }] };
+}
 
-function stat(title: string, $data: SceneQueryRunner, unit = 'short', thresholds = neutral): VizPanel {
+// The headline numbers: each on a gradient of its colour, so the row reads at a glance.
+function stat(title: string, $data: SceneQueryRunner, unit: string, thresholds: ReturnType<typeof fixed>): VizPanel {
   return PanelBuilders.stat()
     .setTitle(title)
     .setData($data)
@@ -68,7 +72,7 @@ function stat(title: string, $data: SceneQueryRunner, unit = 'short', thresholds
     .setNoValue('0')
     .setThresholds(thresholds)
     .setOption('graphMode', BigValueGraphMode.None)
-    .setOption('colorMode', BigValueColorMode.Value)
+    .setOption('colorMode', BigValueColorMode.Background)
     .setOption('reduceOptions', { calcs: ['lastNotNull'], values: false, fields: '' })
     .build();
 }
@@ -83,16 +87,26 @@ const failureShare = {
   ],
 };
 
+// Average page load in ms: green, then orange from 2.5 s and red from 4 s.
+const loadTime = {
+  mode: ThresholdsMode.Absolute,
+  steps: [
+    { value: -Infinity, color: 'green' },
+    { value: 2500, color: 'orange' },
+    { value: 4000, color: 'red' },
+  ],
+};
+
 function kpis(): SceneFlexLayout {
   const range = '[$__range]';
   const sessionCount = `count(sum by (session_id) (count_over_time(${sessions} ${range})))`;
   const panels = [
-    stat('Page loads', loki([{ expr: `sum(count_over_time(${navigations} ${range}))` }], true)),
-    stat('Sessions', loki([{ expr: sessionCount }], true)),
+    stat('Page loads', loki([{ expr: `sum(count_over_time(${navigations} ${range}))` }], true), 'short', fixed('blue')),
+    stat('Sessions', loki([{ expr: sessionCount }], true), 'short', fixed('purple')),
     stat('JavaScript errors', loki([{ expr: `sum(count_over_time(${exceptions} ${range}))` }], true), 'short', {
       mode: ThresholdsMode.Absolute,
       steps: [
-        { value: -Infinity, color: 'text' },
+        { value: -Infinity, color: 'green' },
         { value: 1, color: 'red' },
       ],
     }),
@@ -112,7 +126,8 @@ function kpis(): SceneFlexLayout {
     stat(
       'Avg. page load',
       loki([{ expr: `avg(avg_over_time(${navigations} | unwrap event_data_pageLoadTime ${range}))` }], true),
-      'ms'
+      'ms',
+      loadTime
     ),
     stat(
       'Failed requests',
@@ -139,13 +154,15 @@ function webVitals(): SceneFlexLayout {
   });
 }
 
-interface PanelRefs {
+/** Panels whose LCP colours follow the selected experience's SLA. */
+export interface PanelRefs {
   lcpChart?: VizPanel;
-  slowestPages?: VizPanel;
+  /** Tables with an `LCP` column. */
+  lcpTables: VizPanel[];
 }
 
 /** LCP colours for the selected experience: green up to the SLA target, orange up to the threshold, red past it. */
-function lcpThresholds(percentile: Percentile) {
+export function lcpThresholds(percentile: Percentile) {
   const sla = getSla(percentile, 'lcp');
   return {
     mode: ThresholdsMode.Absolute,
@@ -164,8 +181,8 @@ function applyLcpSla(refs: PanelRefs, percentile: Percentile) {
     const fc = refs.lcpChart.state.fieldConfig;
     refs.lcpChart.setState({ fieldConfig: { ...fc, defaults: { ...fc.defaults, thresholds } } });
   }
-  if (refs.slowestPages) {
-    const fc = refs.slowestPages.state.fieldConfig;
+  for (const table of refs.lcpTables) {
+    const fc = table.state.fieldConfig;
     const overrides = fc.overrides.map((o) =>
       o.matcher.options === 'LCP'
         ? {
@@ -174,8 +191,22 @@ function applyLcpSla(refs: PanelRefs, percentile: Percentile) {
           }
         : o
     );
-    refs.slowestPages.setState({ fieldConfig: { ...fc, overrides } });
+    table.setState({ fieldConfig: { ...fc, overrides } });
   }
+}
+
+/** Keeps the LCP SLA colours in step with the Experience picker while the scene is shown. */
+export function followExperience(scene: EmbeddedScene, refs: PanelRefs) {
+  scene.addActivationHandler(() => {
+    const percentile = sceneGraph.lookupVariable(PERCENTILE_VARIABLE, scene);
+    const apply = () => {
+      const text = sceneGraph.interpolate(scene, `\${${PERCENTILE_VARIABLE}:text}`);
+      applyLcpSla(refs, text === 'p50' || text === 'p99' ? text : 'p90');
+    };
+    apply();
+    const sub = percentile?.subscribeToState(apply);
+    return () => sub?.unsubscribe();
+  });
 }
 
 function traffic(refs: PanelRefs): SceneFlexLayout {
@@ -268,7 +299,7 @@ function tables(refs: PanelRefs): SceneFlexLayout {
       b
         .matchFieldsWithName('LCP')
         .overrideUnit('ms')
-        .overrideDecimals(0)
+        .overrideDecimals(2)
         .overrideThresholds(lcpThresholds('p90'))
         .overrideCustomFieldConfig('cellOptions', { type: TableCellDisplayMode.ColorText })
         .overrideCustomFieldConfig('width', 100)
@@ -280,7 +311,7 @@ function tables(refs: PanelRefs): SceneFlexLayout {
         .overrideCustomFieldConfig('width', 80)
     )
     .build();
-  refs.slowestPages = slowestPages;
+  refs.lcpTables.push(slowestPages);
 
   const errorMessage = ' | label_format message=`{{ .value }}`';
   const topErrors = PanelBuilders.table()
@@ -328,7 +359,7 @@ function tables(refs: PanelRefs): SceneFlexLayout {
 }
 
 /** Share of page loads per value of a Faro field, for example per browser. */
-function share(title: string, extract: string, by: string, color: string): ShareBars {
+export function share(title: string, extract: string, by: string, color: string): ShareBars {
   return new ShareBars({
     title,
     by,
@@ -350,7 +381,7 @@ function audience(): SceneFlexLayout {
   });
 }
 
-function variables(): SceneVariableSet {
+export function variables(): SceneVariableSet {
   return new SceneVariableSet({
     variables: [
       new QueryVariable({
@@ -368,7 +399,7 @@ function variables(): SceneVariableSet {
         defaultToAll: true,
         allValue: '.*',
       }),
-      new TextBoxVariable({ name: 'page', label: 'Page', value: '' }),
+      new PageFilterVariable({ name: 'page', label: 'Page', value: '' }),
       // Which visits to judge: the typical one (p50), the slow ones (p90) or the worst (p99).
       new CustomVariable({
         name: PERCENTILE_VARIABLE,
@@ -381,8 +412,18 @@ function variables(): SceneVariableSet {
   });
 }
 
+/** The filters, time range and refresh, the same on every tab. */
+export function controls() {
+  return [
+    new VariableValueSelectors({}),
+    new SceneControlsSpacer(),
+    new SceneTimePicker({ isOnCanvas: true }),
+    new SceneRefreshPicker({ intervals: ['30s', '1m', '5m'], isOnCanvas: true }),
+  ];
+}
+
 export function homeScene(): EmbeddedScene {
-  const refs: PanelRefs = {};
+  const refs: PanelRefs = { lcpTables: [] };
   const scene = new EmbeddedScene({
     $timeRange: new SceneTimeRange({ from: 'now-1h', to: 'now' }),
     $variables: variables(),
@@ -397,24 +438,9 @@ export function homeScene(): EmbeddedScene {
         audience(),
       ],
     }),
-    controls: [
-      new VariableValueSelectors({}),
-      new SceneControlsSpacer(),
-      new SceneTimePicker({ isOnCanvas: true }),
-      new SceneRefreshPicker({ intervals: ['30s', '1m', '5m'], isOnCanvas: true }),
-    ],
+    controls: controls(),
   });
-
-  scene.addActivationHandler(() => {
-    const percentile = sceneGraph.lookupVariable(PERCENTILE_VARIABLE, scene);
-    const apply = () => {
-      const text = sceneGraph.interpolate(scene, `\${${PERCENTILE_VARIABLE}:text}`);
-      applyLcpSla(refs, text === 'p50' || text === 'p99' ? text : 'p90');
-    };
-    apply();
-    const sub = percentile?.subscribeToState(apply);
-    return () => sub?.unsubscribe();
-  });
+  followExperience(scene, refs);
 
   return scene;
 }

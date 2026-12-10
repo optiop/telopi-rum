@@ -22,14 +22,34 @@ faro.receiver "default" {
   }
 }
 
+// The time zone to country lookup used below (generated from the IANA tz database).
+local.file "timezone_country" {
+  filename = "/etc/alloy/timezone-country.tmpl"
+}
+
 // Promote a few low-cardinality fields to Loki labels, so the RUM app can
 // filter by app and environment and pick an entry type without parsing every line.
+// The visitor's country, from the browser time zone the Faro setup sends as the
+// session attribute "timezone", goes in structured metadata: the Geography tab
+// groups by it, and it never adds a stream per country.
 loki.process "faro" {
   stage.logfmt {
     mapping = {
       app         = "app_name",
       environment = "app_environment",
       kind        = "",
+      timezone    = "session_attr_timezone",
+    }
+  }
+
+  stage.template {
+    source   = "country"
+    template = local.file.timezone_country.content
+  }
+
+  stage.structured_metadata {
+    values = {
+      country = "",
     }
   }
 
