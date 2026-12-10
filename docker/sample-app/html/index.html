@@ -45,6 +45,11 @@
           version: '1.0.0',
           environment: 'production',
         },
+        // The browser's time zone, for example Europe/Berlin: Telopi turns it into the visitor's country
+        // for the Geography tab, so no IP address is needed.
+        sessionTracking: {
+          session: { attributes: { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } },
+        },
         instrumentations: [
           ...window.GrafanaFaroWebSdk.getWebInstrumentations({ captureConsole: true }),
           new window.GrafanaFaroWebTracing.TracingInstrumentation(),

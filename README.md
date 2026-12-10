@@ -68,6 +68,22 @@ To learn more about @grafana/scenes usage please refer to the [documentation](ht
 
    Loki, Tempo and Mimir are provisioned as data sources in Grafana. Configs live in `docker/`.
 
+   **Geography.** The Geography tab shows where visitors come from without storing their IP address. The page sends the
+   browser's time zone as a Faro session attribute:
+
+   ```js
+   initializeFaro({
+     // ...
+     sessionTracking: {
+       session: { attributes: { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } },
+     },
+   });
+   ```
+
+   Alloy turns it into the visitor's country (`docker/alloy/timezone-country.tmpl`, from the IANA tz database) and stores
+   it as the structured metadata `country`. Visitors whose page doesn't send a time zone count as "Unknown". Any Alloy
+   that receives Faro data for this app needs the same `loki.process` stages as `docker/alloy/config.alloy`.
+
 7. Run the E2E tests (using Playwright)
 
    ```bash
