@@ -12,7 +12,6 @@ import {
   SceneTimePicker,
   SceneTimeRange,
   SceneVariableSet,
-  TextBoxVariable,
   VariableValueSelectors,
   VizPanel,
   sceneGraph,
@@ -28,6 +27,7 @@ import {
 } from '@grafana/schema';
 import { logsDataSource, metricsDataSource } from '../../dataSources';
 import { PAGE_PATH, clientSpans, exceptions, navigations, sessions, webVital } from './queries';
+import { PageFilterVariable } from './PageFilterVariable';
 import { SectionHeading } from './SectionHeading';
 import { ShareBars } from './ShareBars';
 import { Percentile, VITALS, getSla } from '../../sla';
@@ -58,9 +58,13 @@ function metrics(expr: string): SceneQueryRunner {
   });
 }
 
-const neutral = { mode: ThresholdsMode.Absolute, steps: [{ value: -Infinity, color: 'text' }] };
+// One colour whatever the value: for counts that are neither good nor bad.
+function fixed(color: string) {
+  return { mode: ThresholdsMode.Absolute, steps: [{ value: -Infinity, color }] };
+}
 
-function stat(title: string, $data: SceneQueryRunner, unit = 'short', thresholds = neutral): VizPanel {
+// The headline numbers: each on a gradient of its colour, so the row reads at a glance.
+function stat(title: string, $data: SceneQueryRunner, unit: string, thresholds: ReturnType<typeof fixed>): VizPanel {
   return PanelBuilders.stat()
     .setTitle(title)
     .setData($data)
@@ -68,7 +72,7 @@ function stat(title: string, $data: SceneQueryRunner, unit = 'short', thresholds
     .setNoValue('0')
     .setThresholds(thresholds)
     .setOption('graphMode', BigValueGraphMode.None)
-    .setOption('colorMode', BigValueColorMode.Value)
+    .setOption('colorMode', BigValueColorMode.Background)
     .setOption('reduceOptions', { calcs: ['lastNotNull'], values: false, fields: '' })
     .build();
 }
@@ -83,16 +87,26 @@ const failureShare = {
   ],
 };
 
+// Average page load in ms: green, then orange from 2.5 s and red from 4 s.
+const loadTime = {
+  mode: ThresholdsMode.Absolute,
+  steps: [
+    { value: -Infinity, color: 'green' },
+    { value: 2500, color: 'orange' },
+    { value: 4000, color: 'red' },
+  ],
+};
+
 function kpis(): SceneFlexLayout {
   const range = '[$__range]';
   const sessionCount = `count(sum by (session_id) (count_over_time(${sessions} ${range})))`;
   const panels = [
-    stat('Page loads', loki([{ expr: `sum(count_over_time(${navigations} ${range}))` }], true)),
-    stat('Sessions', loki([{ expr: sessionCount }], true)),
+    stat('Page loads', loki([{ expr: `sum(count_over_time(${navigations} ${range}))` }], true), 'short', fixed('blue')),
+    stat('Sessions', loki([{ expr: sessionCount }], true), 'short', fixed('purple')),
     stat('JavaScript errors', loki([{ expr: `sum(count_over_time(${exceptions} ${range}))` }], true), 'short', {
       mode: ThresholdsMode.Absolute,
       steps: [
-        { value: -Infinity, color: 'text' },
+        { value: -Infinity, color: 'green' },
         { value: 1, color: 'red' },
       ],
     }),
@@ -112,7 +126,8 @@ function kpis(): SceneFlexLayout {
     stat(
       'Avg. page load',
       loki([{ expr: `avg(avg_over_time(${navigations} | unwrap event_data_pageLoadTime ${range}))` }], true),
-      'ms'
+      'ms',
+      loadTime
     ),
     stat(
       'Failed requests',
@@ -368,7 +383,7 @@ function variables(): SceneVariableSet {
         defaultToAll: true,
         allValue: '.*',
       }),
-      new TextBoxVariable({ name: 'page', label: 'Page', value: '' }),
+      new PageFilterVariable({ name: 'page', label: 'Page', value: '' }),
       // Which visits to judge: the typical one (p50), the slow ones (p90) or the worst (p99).
       new CustomVariable({
         name: PERCENTILE_VARIABLE,
