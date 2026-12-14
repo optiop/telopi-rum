@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.1 (2026-12-14)
+
+- Sessions, Error sessions and the sessions per country work on a busy site
+  again. They made Loki return one series per session, and it refuses a query
+  past 500, so more than about 500 sessions in the time range showed an error
+  ("maximum number of series (500) reached"). Sessions are now counted by the
+  event the Faro SDK sends when one begins, `session_start` or
+  `session_extend` (PLT-337,
+  [optiop/telopi-rum#13](https://github.com/optiop/telopi-rum/pull/13)).
+- What that changes in the numbers: a session counts in the time range it
+  began in, and with the Page filter on the page it began on. Error sessions
+  is a share of all sessions, also with the Page filter.
+
 ## 1.1.0 (2026-12-10)
 
 - Tabs: Overview (the dashboard so far), Performance, Errors and Sessions

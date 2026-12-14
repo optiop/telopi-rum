@@ -26,7 +26,7 @@ import {
   ThresholdsMode,
 } from '@grafana/schema';
 import { logsDataSource, metricsDataSource } from '../../dataSources';
-import { PAGE_PATH, clientSpans, exceptions, navigations, sessions, webVital } from './queries';
+import { PAGE_PATH, clientSpans, exceptions, navigations, sessions, sessionsOnAnyPage, webVital } from './queries';
 import { PageFilterVariable } from './PageFilterVariable';
 import { SectionHeading } from './SectionHeading';
 import { ShareBars } from './ShareBars';
@@ -64,9 +64,16 @@ function fixed(color: string) {
 }
 
 // The headline numbers: each on a gradient of its colour, so the row reads at a glance.
-function stat(title: string, $data: SceneQueryRunner, unit: string, thresholds: ReturnType<typeof fixed>): VizPanel {
+function stat(
+  title: string,
+  $data: SceneQueryRunner,
+  unit: string,
+  thresholds: ReturnType<typeof fixed>,
+  description?: string
+): VizPanel {
   return PanelBuilders.stat()
     .setTitle(title)
+    .setDescription(description)
     .setData($data)
     .setUnit(unit)
     .setNoValue('0')
@@ -99,10 +106,15 @@ const loadTime = {
 
 function kpis(): SceneFlexLayout {
   const range = '[$__range]';
-  const sessionCount = `count(sum by (session_id) (count_over_time(${sessions} ${range})))`;
   const panels = [
     stat('Page loads', loki([{ expr: `sum(count_over_time(${navigations} ${range}))` }], true), 'short', fixed('blue')),
-    stat('Sessions', loki([{ expr: sessionCount }], true), 'short', fixed('purple')),
+    stat(
+      'Sessions',
+      loki([{ expr: `sum(count_over_time(${sessions} ${range}))` }], true),
+      'short',
+      fixed('purple'),
+      'Visits that began in this time range. With the Page filter: visits that began on those pages.'
+    ),
     stat('JavaScript errors', loki([{ expr: `sum(count_over_time(${exceptions} ${range}))` }], true), 'short', {
       mode: ThresholdsMode.Absolute,
       steps: [
@@ -115,13 +127,16 @@ function kpis(): SceneFlexLayout {
       loki(
         [
           {
-            expr: `100 * count(sum by (session_id) (count_over_time(${exceptions} ${range}))) / ${sessionCount}`,
+            // Only sessions with an error are grouped by id, so this stays under Loki's 500 series until 500
+            // sessions have had one.
+            expr: `100 * count(sum by (session_id) (count_over_time(${exceptions} ${range}))) / sum(count_over_time(${sessionsOnAnyPage} ${range}))`,
           },
         ],
         true
       ),
       'percent',
-      failureShare
+      failureShare,
+      'Share of all visits that had a JavaScript error. With the Page filter: an error on those pages.'
     ),
     stat(
       'Avg. page load',

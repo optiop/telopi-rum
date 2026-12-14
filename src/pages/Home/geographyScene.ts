@@ -72,7 +72,7 @@ function countriesTable(refs: PanelRefs) {
           [
             { expr: `sum by (country) (count_over_time(${navigations} ${range}))` },
             {
-              expr: `count by (country) (sum by (country, session_id) (count_over_time(${sessions} ${range})))`,
+              expr: `sum by (country) (count_over_time(${sessions} ${range}))`,
             },
             {
               expr: `quantile_over_time($${PERCENTILE_VARIABLE}, ${webVital('lcp')} | unwrap lcp ${range}) by (country)`,
