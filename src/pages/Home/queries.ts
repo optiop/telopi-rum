@@ -14,7 +14,17 @@ function faroLogs(kind?: string, filters = ''): string {
 
 export const navigations = faroLogs('event', ' | event_name="faro.performance.navigation"');
 export const exceptions = faroLogs('exception');
-export const sessions = faroLogs(undefined, ' | session_id!=""');
+
+/**
+ * Sessions, counted by the event the Faro SDK sends when one begins: `session_start`, or `session_extend` when a
+ * visit outlives its session and gets a new one. Never count them by grouping on `session_id`: that is one series
+ * per session, and Loki refuses a query past 500 series (`max_query_series`), which a busy site passes in an hour.
+ * The event carries the page the session began on, so with the Page filter this counts sessions that began there.
+ */
+const sessionBegins = ' | event_name=~"session_start|session_extend"';
+export const sessions = faroLogs('event', sessionBegins);
+/** The same whatever the Page filter says: the total to take a share of. */
+export const sessionsOnAnyPage = `${stream('event')} | logfmt${sessionBegins}`;
 
 export function webVital(metric: string): string {
   return faroLogs('measurement', ` | type="web-vitals" | ${metric}!=""`);
