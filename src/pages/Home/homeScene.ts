@@ -136,7 +136,7 @@ function kpis(): SceneFlexLayout {
       ),
       'percent',
       failureShare,
-      'Share of all visits that had a JavaScript error. With the Page filter: an error on those pages.'
+      'Visits with a JavaScript error, as a share of the visits that began in this time range. Over a few minutes it can read too high, as it includes errors in visits that began earlier. With the Page filter: errors on those pages.'
     ),
     stat(
       'Avg. page load',
