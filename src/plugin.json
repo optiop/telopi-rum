@@ -1,12 +1,12 @@
 {
   "$schema": "https://raw.githubusercontent.com/grafana/grafana/main/docs/sources/developers/plugins/plugin.schema.json",
   "type": "app",
-  "name": "Real User Monitoring",
+  "name": "Digital Experience",
   "id": "optiop-telopirum-app",
   "autoEnabled": true,
   "info": {
-    "keywords": ["app", "rum", "frontend observability", "faro", "scenes"],
-    "description": "Real User Monitoring for Telopi: how real visitors experience your web apps, built with Grafana Scenes",
+    "keywords": ["app", "digital experience", "real user monitoring", "rum", "frontend observability", "faro", "scenes"],
+    "description": "Digital Experience for Telopi: real user monitoring of how real visitors experience your web apps, built with Grafana Scenes",
     "author": {
       "name": "Optiop"
     },

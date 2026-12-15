@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0 (2026-12-15)
+
+- Renamed from "Real User Monitoring" to "Digital Experience": the app's name
+  in Grafana's navigation and plugin catalog, the page heading, the
+  configuration page and the release title (PLT-344). The plugin ID
+  `optiop-telopirum-app`, the page URLs and the settings stay the same, so
+  installs and links keep working.
+
 ## 1.1.1 (2026-12-14)
 
 - Sessions, Error sessions and the sessions per country work on a busy site
