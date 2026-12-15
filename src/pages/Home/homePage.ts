@@ -28,7 +28,7 @@ function tab(title: string, path: string, getScene: () => ReturnType<typeof home
 }
 
 export const homePage = new SceneAppPage({
-  title: 'Real User Monitoring',
+  title: 'Digital Experience',
   url: prefixRoute(ROUTES.Home),
   routePath: `${ROUTES.Home}/*`,
   subTitle: 'How real visitors experience your web apps: traffic, Web Vitals, errors and slow pages.',

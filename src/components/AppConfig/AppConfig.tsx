@@ -107,7 +107,7 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
     <form onSubmit={onSubmit} data-testid={testIds.appConfig.container}>
       <FieldSet label="Data sources" className={styles.fieldSet}>
         <Text color="secondary" element="p">
-          Where the app reads Real User Monitoring data. When one is not set, the first data source of that type is
+          Where the app reads Digital Experience data. When one is not set, the first data source of that type is
           used.
         </Text>
         <Field label="Logs" description="Loki data source that receives the Faro logs, events and Web Vitals.">
