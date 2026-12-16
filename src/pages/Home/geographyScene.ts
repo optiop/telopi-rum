@@ -1,17 +1,10 @@
-import {
-  EmbeddedScene,
-  PanelBuilders,
-  SceneDataTransformer,
-  SceneFlexItem,
-  SceneFlexLayout,
-  SceneTimeRange,
-} from '@grafana/scenes';
+import { EmbeddedScene, PanelBuilders, SceneDataTransformer, SceneFlexItem, SceneFlexLayout } from '@grafana/scenes';
 import { TableCellDisplayMode } from '@grafana/schema';
 import { exceptions, navigations, sessions, webVital } from './queries';
 import { countryNames } from './countries';
 import { SectionHeading } from './SectionHeading';
 import { PERCENTILE_VARIABLE } from './WebVitalCard';
-import { PanelRefs, controls, followExperience, lcpThresholds, loki, share, variables } from './homeScene';
+import { PanelRefs, followExperience, lcpThresholds, loki, share } from './homeScene';
 
 /**
  * Where visitors come from. The country is the `country` structured metadata Alloy adds from the browser
@@ -157,8 +150,6 @@ function audience() {
 export function geographyScene(): EmbeddedScene {
   const refs: PanelRefs = { lcpTables: [] };
   const scene = new EmbeddedScene({
-    $timeRange: new SceneTimeRange({ from: 'now-1h', to: 'now' }),
-    $variables: variables(),
     body: new SceneFlexLayout({
       direction: 'column',
       children: [
@@ -177,7 +168,6 @@ export function geographyScene(): EmbeddedScene {
         audience(),
       ],
     }),
-    controls: controls(),
   });
   followExperience(scene, refs);
   return scene;

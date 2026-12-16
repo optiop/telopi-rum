@@ -6,4 +6,7 @@ export const testIds = {
     submit: 'data-testid ac-submit-form',
     reset: 'data-testid ac-reset-sla',
   },
+  home: {
+    filters: 'data-testid home-filters',
+  },
 };
