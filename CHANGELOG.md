@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.0 (2026-12-16)
+
+- The time range and the filters (App, Environment, Page, Experience) show
+  once, above the tabs, instead of inside each tab (PLT-349). The time range
+  is in the title's row and the filters are in a row of their own below it.
+- The filters no longer move. Each has a fixed width, so choosing another app
+  or environment does not shift the others or wrap them onto a second row; a
+  name too long for its box is cut off.
+- The coming-soon tabs show them too, so the filters stay in view on every
+  tab. Links with filters and a time range in them keep working.
+
 ## 1.2.0 (2026-12-15)
 
 - Renamed from "Real User Monitoring" to "Digital Experience": the app's name

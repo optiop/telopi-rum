@@ -2,13 +2,13 @@ import React from 'react';
 import { SceneApp, useSceneApp } from '@grafana/scenes';
 import { AppRootProps } from '@grafana/data';
 import { PluginPropsContext } from '../../utils/utils.plugin';
-import { homePage } from '../../pages/Home/homePage';
+import { getHomePage } from '../../pages/Home/homePage';
 import { resolveSla, setSlaSettings } from '../../sla';
 import { setDataSourceSettings } from '../../dataSources';
 
 function getSceneApp() {
   return new SceneApp({
-    pages: [homePage],
+    pages: [getHomePage()],
     urlSyncOptions: {
       updateUrlOnInit: true,
       createBrowserHistorySteps: true,

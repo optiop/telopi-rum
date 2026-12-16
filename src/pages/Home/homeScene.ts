@@ -3,16 +3,11 @@ import {
   EmbeddedScene,
   PanelBuilders,
   QueryVariable,
-  SceneControlsSpacer,
   SceneDataTransformer,
   SceneFlexItem,
   SceneFlexLayout,
   SceneQueryRunner,
-  SceneRefreshPicker,
-  SceneTimePicker,
-  SceneTimeRange,
   SceneVariableSet,
-  VariableValueSelectors,
   VizPanel,
   sceneGraph,
 } from '@grafana/scenes';
@@ -396,6 +391,7 @@ function audience(): SceneFlexLayout {
   });
 }
 
+/** The filters, which the page holds for all its tabs. */
 export function variables(): SceneVariableSet {
   return new SceneVariableSet({
     variables: [
@@ -427,21 +423,9 @@ export function variables(): SceneVariableSet {
   });
 }
 
-/** The filters, time range and refresh, the same on every tab. */
-export function controls() {
-  return [
-    new VariableValueSelectors({}),
-    new SceneControlsSpacer(),
-    new SceneTimePicker({ isOnCanvas: true }),
-    new SceneRefreshPicker({ intervals: ['30s', '1m', '5m'], isOnCanvas: true }),
-  ];
-}
-
 export function homeScene(): EmbeddedScene {
   const refs: PanelRefs = { lcpTables: [] };
   const scene = new EmbeddedScene({
-    $timeRange: new SceneTimeRange({ from: 'now-1h', to: 'now' }),
-    $variables: variables(),
     body: new SceneFlexLayout({
       direction: 'column',
       children: [
@@ -453,7 +437,6 @@ export function homeScene(): EmbeddedScene {
         audience(),
       ],
     }),
-    controls: controls(),
   });
   followExperience(scene, refs);
 
