@@ -21,7 +21,16 @@ import {
   ThresholdsMode,
 } from '@grafana/schema';
 import { logsDataSource, metricsDataSource } from '../../dataSources';
-import { PAGE_PATH, clientSpans, exceptions, navigations, sessions, sessionsOnAnyPage, webVital } from './queries';
+import {
+  PAGE_PATH,
+  clientSpans,
+  exceptions,
+  matches,
+  navigations,
+  sessions,
+  sessionsOnAnyPage,
+  webVital,
+} from './queries';
 import { PageFilterVariable } from './PageFilterVariable';
 import { SectionHeading } from './SectionHeading';
 import { ShareBars } from './ShareBars';
@@ -405,7 +414,7 @@ export function variables(): SceneVariableSet {
         name: 'environment',
         label: 'Environment',
         datasource: logsDataSource(),
-        query: 'label_values({source="faro", app=~"${app:regex}"}, environment)',
+        query: `label_values({source="faro", ${matches('app')}}, environment)`,
         includeAll: true,
         defaultToAll: true,
         allValue: '.*',
