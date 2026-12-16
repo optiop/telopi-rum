@@ -37,13 +37,16 @@ test.describe('navigating app', () => {
       await expect(filters).toHaveCount(1);
       await expect(timePicker).toHaveCount(1);
 
-      const [time, row, tabBox] = await Promise.all([
-        timePicker.boundingBox(),
-        filters.boundingBox(),
-        tab.boundingBox(),
-      ]);
-      expect(time!.y + time!.height).toBeLessThanOrEqual(row!.y);
-      expect(row!.y + row!.height).toBeLessThanOrEqual(tabBox!.y);
+      // Retried: switching tabs draws the page header again.
+      await expect(async () => {
+        const [time, row, tabBox] = await Promise.all([
+          timePicker.boundingBox(),
+          filters.boundingBox(),
+          tab.boundingBox(),
+        ]);
+        expect(time!.y + time!.height).toBeLessThanOrEqual(row!.y);
+        expect(row!.y + row!.height).toBeLessThanOrEqual(tabBox!.y);
+      }).toPass({ timeout: 10_000 });
     }
   });
 
@@ -63,12 +66,12 @@ test.describe('navigating app', () => {
     await filters.getByRole('combobox').first().fill(longName);
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(new RegExp(`var-app=${longName}`));
-    expect(await boxes()).toEqual(before);
+    await expect.poll(boxes).toEqual(before);
 
     // A longer time range label takes nothing from the filters either.
     await gotoPage(`/${ROUTES.Home}?var-app=${longName}&from=2026-01-01T10:00:00.000Z&to=2026-01-02T10:00:00.000Z`);
     await expect(filters.getByText(longName)).toBeVisible();
-    expect(await boxes()).toEqual(before);
+    await expect.poll(boxes).toEqual(before);
 
     await page.getByRole('tab', { name: 'Geography' }).click();
     await expect(page).toHaveURL(new RegExp(`${TABS.Geography}.*var-app=${longName}`));

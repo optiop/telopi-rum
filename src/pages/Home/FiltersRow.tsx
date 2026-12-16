@@ -16,7 +16,7 @@ export function FiltersRow({ description, variables }: { description: string; va
 
   return (
     <div>
-      <div>{description}</div>
+      <div className={styles.description}>{description}</div>
       <div className={styles.row} data-testid={testIds.home.filters}>
         {filters.map((variable) => (
           <div key={variable.state.name} className={styles.filter}>
@@ -29,6 +29,13 @@ export function FiltersRow({ description, variables }: { description: string; va
 }
 
 const getStyles = (theme: GrafanaTheme2) => ({
+  // On one line whatever the time picker leaves it, like the row below: a second line would push the filters down
+  // when the time range's label gets longer.
+  description: css({
+    width: 0,
+    whiteSpace: 'nowrap',
+    [theme.breakpoints.down('md')]: { width: 'auto', whiteSpace: 'normal' },
+  }),
   row: css({
     display: 'grid',
     // App, Environment, Page, Experience. Not a share of the space: the title leaves this row only what the time
