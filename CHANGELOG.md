@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.1 (2026-12-16)
+
+- The panels and the Environment filter work again for an app with a dot in its
+  name, such as `shop.example.com`. Loki refused their queries ("parse error
+  ... invalid char escape"), so every panel showed 0 or "No data" (PLT-357).
+  The same is fixed for Failed requests, which reads Mimir, and for a Page
+  filter with a dot in it.
+
 ## 1.3.0 (2026-12-16)
 
 - The time range and the filters (App, Environment, Page, Experience) show
