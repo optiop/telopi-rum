@@ -11,6 +11,7 @@ import {
   VizPanel,
   sceneGraph,
 } from '@grafana/scenes';
+import { VariableRefresh } from '@grafana/data';
 import {
   BigValueColorMode,
   BigValueGraphMode,
@@ -400,7 +401,10 @@ function audience(): SceneFlexLayout {
   });
 }
 
-/** The filters, which the page holds for all its tabs. */
+/**
+ * The filters, which the page holds for all its tabs. App and Environment list what has data in the time range, so
+ * they load again when it changes.
+ */
 export function variables(): SceneVariableSet {
   return new SceneVariableSet({
     variables: [
@@ -409,12 +413,14 @@ export function variables(): SceneVariableSet {
         label: 'App',
         datasource: logsDataSource(),
         query: 'label_values({source="faro"}, app)',
+        refresh: VariableRefresh.onTimeRangeChanged,
       }),
       new QueryVariable({
         name: 'environment',
         label: 'Environment',
         datasource: logsDataSource(),
         query: `label_values({source="faro", ${matches('app')}}, environment)`,
+        refresh: VariableRefresh.onTimeRangeChanged,
         includeAll: true,
         defaultToAll: true,
         allValue: '.*',
