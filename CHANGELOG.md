@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.2 (2026-12-17)
+
+- The App and Environment filters load again when the time range changes, so
+  they list every app with data in the new range without refreshing the page
+  (PLT-363). An app or environment that has no data in the new range is no
+  longer listed; if it was selected, the first app, or all environments, is
+  selected instead.
+
 ## 1.3.1 (2026-12-16)
 
 - The panels and the Environment filter work again for an app with a dot in its
