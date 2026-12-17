@@ -66,7 +66,14 @@ describe('App and Environment filters', () => {
 
   afterEach(() => deactivate());
 
+  it('list the apps of the last 24 hours when the page opens', () => {
+    expect(sceneGraph.getTimeRange(page).state).toMatchObject({ from: 'now-24h', to: 'now' });
+    expect(options(page, 'app')).toEqual(['shop', 'optiop.org']);
+  });
+
   it('list what has data in the time range, also after it changes', async () => {
+    setRange(page, 1);
+    await settled();
     expect(options(page, 'app')).toEqual(['shop']);
 
     setRange(page, 24);
