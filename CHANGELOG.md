@@ -2,6 +2,8 @@
 
 ## 1.3.2 (2026-12-17)
 
+- Digital Experience opens on the last 24 hours instead of the last hour
+  (PLT-362). A link that names a time range still opens on that range.
 - The App and Environment filters load again when the time range changes, so
   they list every app with data in the new range without refreshing the page
   (PLT-363). An app or environment that has no data in the new range is no
