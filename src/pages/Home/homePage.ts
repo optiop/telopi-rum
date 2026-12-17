@@ -41,7 +41,7 @@ export function getHomePage() {
     title: 'Digital Experience',
     url: prefixRoute(ROUTES.Home),
     routePath: `${ROUTES.Home}/*`,
-    $timeRange: new SceneTimeRange({ from: 'now-1h', to: 'now' }),
+    $timeRange: new SceneTimeRange({ from: 'now-24h', to: 'now' }),
     $variables,
     // In the title's row, so above the filters.
     controls: [
