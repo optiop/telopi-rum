@@ -1,10 +1,10 @@
 import { EmbeddedScene, PanelBuilders, SceneDataTransformer, SceneFlexItem, SceneFlexLayout } from '@grafana/scenes';
 import { TableCellDisplayMode } from '@grafana/schema';
-import { exceptions, navigations, sessions, webVital } from './queries';
+import { exceptions, navigations, relabel, sessions, webVital } from './queries';
 import { countryNames } from './countries';
 import { SectionHeading } from './SectionHeading';
 import { PERCENTILE_VARIABLE } from './WebVitalCard';
-import { PanelRefs, followExperience, lcpThresholds, loki, share } from './homeScene';
+import { PanelRefs, followExperience, lcpThresholds, loadsBy, loki, share } from './homeScene';
 
 /**
  * Where visitors come from. The country is the `country` structured metadata Alloy adds from the browser
@@ -134,15 +134,16 @@ function countriesTable(refs: PanelRefs) {
 }
 
 function audience() {
-  const region = ' | label_format region=`{{ regexReplaceAll "/.*" .session_attr_timezone "" }}`';
-  const timezone = ' | label_format timezone=`{{ .session_attr_timezone }}`';
+  const timezone = 'session_attr_timezone';
+  // "Europe/Berlin" is in the region "Europe".
+  const region = `sum by (region) (${relabel(loadsBy(timezone), 'region', timezone, '(?s)([^/]*).*')})`;
   return new SceneFlexLayout({
     direction: 'row',
     height: 240,
     children: [
-      new SceneFlexItem({ body: share('Regions', region, 'region', 'blue') }),
-      new SceneFlexItem({ body: share('Time zones', timezone, 'timezone', 'purple') }),
-      new SceneFlexItem({ body: share('Browser languages', '', 'browser_language', 'green') }),
+      new SceneFlexItem({ body: share('Regions', 'region', 'blue', region) }),
+      new SceneFlexItem({ body: share('Time zones', timezone, 'purple') }),
+      new SceneFlexItem({ body: share('Browser languages', 'browser_language', 'green') }),
     ],
   });
 }

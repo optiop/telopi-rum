@@ -9,6 +9,7 @@ import {
 } from '@grafana/scenes';
 import { geographyScene } from './geographyScene';
 import { homeScene, variables } from './homeScene';
+import { PAGE_PATH } from './queries';
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
@@ -56,11 +57,38 @@ describe('Loki queries', () => {
     grouped.forEach((selector) => expect(selector).toContain('kind="exception"'));
   });
 
+  it('uses no template stages', () => {
+    queries.forEach((expr) => expect(expr).not.toMatch(/(line|label)_format|\{\{/i));
+  });
+
   it('takes the share of error sessions of all sessions, whatever the Page filter', () => {
     const share = queries.find((expr) => expr.startsWith('100 * count'));
     const total = share?.split(' / ')[1];
     expect(total).toContain('session_start|session_extend');
     expect(total).not.toContain('page');
+  });
+});
+
+describe('the page path', () => {
+  const pattern = new RegExp((PAGE_PATH.match(/`(.*)`/)?.[1] ?? '').replace('?P<', '?<'));
+
+  it.each([
+    ['page_url=https://shop.example/cart page_id=1', '/cart'],
+    ['kind=event page_url=http://localhost:3000/', '/'],
+    ['page_url="https://shop.example/find?q=a&r=b=c" app_name=shop', '/find?q=a&r=b=c'],
+    ['page_url="https://shop.example/a?x=\\"y=\\\\" app_name=shop', '/a?x=\\"y=\\\\'],
+    ['page_url=https://a.example/x#f\\ page_id=abc', '/x#f\\'],
+    ['page_url=https://shop.example app_name=/x', ''],
+    ['page_url=app://shop/cart', 'app://shop/cart'],
+    ['page_url=/cart', '/cart'],
+    ['page_url= app_name=/x', ''],
+    ['page_url="" app_name=/x', ''],
+    ['app_name=shop', ''],
+    ['last_page_url=https://shop.example/no', ''],
+    ['value="see page_url=https://shop.example/no" page_url=https://shop.example/yes', '/yes'],
+    ['value="a \\" page_url=/no" page_url=/yes', '/yes'],
+  ])('reads %s', (line, page) => {
+    expect(line.match(pattern)?.groups?.page ?? '').toBe(page);
   });
 });
 

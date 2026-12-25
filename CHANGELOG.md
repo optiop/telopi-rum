@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.4 (2026-12-25)
+
+- Queries without template stages. Slowest pages, Top JavaScript errors,
+  Devices, Regions and Time zones show the same numbers as before. One
+  difference: a page address with a backslash in its query shows it twice.
+- This version also brings the change of 1.3.3, the last 24 hours as the
+  default range.
+
 ## 1.3.3 (2026-12-17)
 
 - Digital Experience opens on the last 24 hours instead of the last hour

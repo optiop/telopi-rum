@@ -38,8 +38,21 @@ export function webVital(metric: string): string {
   return faroLogs('measurement', ` | type="web-vitals" | ${metric}!=""`);
 }
 
-/** Turns `http://host:port/path` into `/path`. */
-export const PAGE_PATH = ' | label_format page=`{{ regexReplaceAll "^https?://[^/]+" .page_url "" }}`';
+/**
+ * Reads `page` from the line's `page_url`: `http://host:port/path` gives `/path`, anything else stays whole. It reads
+ * the line, not the label, so that Loki groups by path and not by every address a path has.
+ * A value with a `=` in it is in quotes. What stands in quotes before it, such as an error's text, is passed over, and
+ * a line without a page gives an empty one, so that both kinds of nothing are one row.
+ */
+const QUOTED = '(?:[^"\\\\]|\\\\.)*';
+export const PAGE_PATH =
+  ` | regexp \`^(?:(?:[^"]|"${QUOTED}")*?(?:^|\\s)page_url="?(?:https?://[^/\\s"]+)?` +
+  `(?P<page>(?:[^\\s"\\\\]|\\\\\\S?)*)|.*)\``;
+
+/** `expr` with the label `to` set to what `pattern`'s group finds in the label `from`. */
+export function relabel(expr: string, to: string, from: string, pattern = '(?s)(.*)', value = '$1'): string {
+  return `label_replace(${expr}, "${to}", "${value}", "${from}", "${pattern}")`;
+}
 
 /** Requests the browser traced with Faro, as span metrics written to Mimir by Tempo. */
 export const clientSpans = (extra = '') =>
