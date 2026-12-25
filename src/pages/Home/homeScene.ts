@@ -28,6 +28,7 @@ import {
   exceptions,
   matches,
   navigations,
+  relabel,
   sessions,
   sessionsOnAnyPage,
   webVital,
@@ -333,16 +334,19 @@ function tables(refs: PanelRefs): SceneFlexLayout {
     .build();
   refs.lcpTables.push(slowestPages);
 
-  const errorMessage = ' | label_format message=`{{ .value }}`';
+  // The error's text is the field `value`.
+  const byMessage = (count: string) => `sum by (message) (${relabel(count, 'message', 'value')})`;
   const topErrors = PanelBuilders.table()
     .setTitle('Top JavaScript errors')
     .setData(
       new SceneDataTransformer({
         $data: loki(
           [
-            { expr: `topk(10, sum by (message) (count_over_time(${exceptions}${errorMessage} ${range})))` },
+            { expr: `topk(10, ${byMessage(`sum by (value) (count_over_time(${exceptions} ${range}))`)})` },
             {
-              expr: `count by (message) (sum by (message, session_id) (count_over_time(${exceptions}${errorMessage} ${range})))`,
+              expr: byMessage(
+                `count by (value) (sum by (value, session_id) (count_over_time(${exceptions} ${range})))`
+              ),
             },
           ],
           true
@@ -378,25 +382,24 @@ function tables(refs: PanelRefs): SceneFlexLayout {
   });
 }
 
-/** Share of page loads per value of a Faro field, for example per browser. */
-export function share(title: string, extract: string, by: string, color: string): ShareBars {
-  return new ShareBars({
-    title,
-    by,
-    color,
-    $data: loki([{ expr: `sum by (${by}) (count_over_time(${navigations}${extract} [$__range]))` }], true),
-  });
+/** Page loads per value of a Faro field. */
+export const loadsBy = (field: string) => `sum by (${field}) (count_over_time(${navigations} [$__range]))`;
+
+/** Share of page loads per value of a Faro field, for example per browser, or of a label `expr` makes of one. */
+export function share(title: string, by: string, color: string, expr = loadsBy(by)): ShareBars {
+  return new ShareBars({ title, by, color, $data: loki([{ expr }], true) });
 }
 
 function audience(): SceneFlexLayout {
-  const device = ' | label_format device=`{{ if eq .browser_mobile "true" }}Mobile{{ else }}Desktop{{ end }}`';
+  const desktop = relabel(loadsBy('browser_mobile'), 'device', 'browser_mobile', '.*', 'Desktop');
+  const device = `sum by (device) (${relabel(desktop, 'device', 'browser_mobile', 'true', 'Mobile')})`;
   return new SceneFlexLayout({
     direction: 'row',
     height: 220,
     children: [
-      new SceneFlexItem({ body: share('Browsers', '', 'browser_name', 'blue') }),
-      new SceneFlexItem({ body: share('Devices', device, 'device', 'purple') }),
-      new SceneFlexItem({ body: share('Operating systems', '', 'browser_os', 'green') }),
+      new SceneFlexItem({ body: share('Browsers', 'browser_name', 'blue') }),
+      new SceneFlexItem({ body: share('Devices', 'device', 'purple', device) }),
+      new SceneFlexItem({ body: share('Operating systems', 'browser_os', 'green') }),
     ],
   });
 }
